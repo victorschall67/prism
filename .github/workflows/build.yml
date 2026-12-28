@@ -1,0 +1,30 @@
+name: Build Prism
+on: [push, workflow_dispatch]
+
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (Intel + Apple Silicon, macOS 10.13 and later)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+          cmake --build build --config Release -j 3
+      - name: Sign and package
+        run: |
+          P=build/Prism_artefacts/Release/AU/Prism.component
+          codesign --force --deep --sign - "$P"
+          ditto -c -k --keepParent "$P" Prism.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Prism-plugin
+          path: Prism.zip
+      - name: Validate like Logic does
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          ditto build/Prism_artefacts/Release/AU/Prism.component ~/Library/Audio/Plug-Ins/Components/Prism.component
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Prsm Hmde
